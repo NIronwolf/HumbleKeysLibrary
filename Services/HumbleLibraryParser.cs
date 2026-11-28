@@ -101,8 +101,6 @@ namespace HumbleKeys.Services
                 });
             }
 
-            if (!includeDrmFree) return order;
-
             var downloads = item["entitlements"]?["downloads"] as JArray ?? new JArray();
             foreach (var dl in downloads.OfType<JObject>())
             {
@@ -110,6 +108,8 @@ namespace HumbleKeys.Services
                     .Select(d => (string)d["platform"]).Where(p => p != null).Distinct().ToList();
                 if (!platforms.Intersect(DrmFreeGamePlatforms).Any()) continue;
                 if (string.Equals((string)dl["giftStatus"], "gifted", StringComparison.OrdinalIgnoreCase)) continue;
+                order.drmfree_game_ids.Add($"{(string)dl["id"]}_{entitlementId}");
+                if (!includeDrmFree) continue;
 
                 order.tpkd_dict.all_tpks.Add(new Order.TpkdDict.Tpk
                 {

@@ -9,6 +9,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Controls;
 using HumbleKeys.Extensions;
@@ -29,6 +30,9 @@ namespace HumbleKeys
         private const string UNREDEEMABLE_STR = "Key: Unredeemable";
         private static readonly string[] PAST_TAGS = { REDEEMED_STR, UNREDEEMED_STR, UNREDEEMABLE_STR, "Redeemed", "Unredeemed", "Unredeemable"};
         private const string HUMBLE_KEYS_SRC_NAME = "Humble Keys";
+        private const string NOT_ON_NEW_SITE_STR = "Humble: not on new site";
+        private static readonly Regex NewGameIdRegex = new Regex("^[0-9a-f-]{36}_[0-9a-f-]{36}$", RegexOptions.Compiled);
+        private CancellationToken importCancelToken;
         private const string HUMBLE_KEYS_PLATFORM_NAME = "Humble Key: ";
         private const string NINTENDO_SWITCH = "nintendo_switch";
         private const string PC_WINDOWS = "pc_windows";
@@ -104,6 +108,7 @@ namespace HumbleKeys
             try
             {
                 var orderKeys = HumbleApi.GetLibraryKeys();
+                importCancelToken = args.CancelToken;
                 var orders = ScrapeOrders(orderKeys, args.CancelToken);
                 //var orderDictionary = orders.ToDictionary(order => order.gamekey, order => order);
                 //var selectedTpkds = SelectTpkds(orderDictionary);
@@ -167,6 +172,14 @@ namespace HumbleKeys
         /// <param name="removedGames">List of Games removed from orders due to settings</param>
         private void ProcessOrders(IEnumerable<Order> orders, List<string> orderKeys, ref List<Game> importedGames, ref List<Game> removedGames)
         {
+            // Games this plugin imported from the old Humble API (GameId "{machine_name}_{gamekey}"), by name, oldest first.
+            // A key from the new site with the same name takes over the old entry, so play data and edits survive.
+            var legacyByName = PlayniteApi.Database.Games
+                .Where(g => g.PluginId == Id && g.GameId != null && !NewGameIdRegex.IsMatch(g.GameId))
+                .GroupBy(g => NormalizeName(g.Name))
+                .ToDictionary(g => g.Key, g => new Queue<Game>(g.OrderBy(x => x.Added ?? DateTime.MaxValue)));
+            var adoptedNames = new HashSet<string>();
+            var drmFreeGameIds = new HashSet<string>();
             var redeemedTag = PlayniteApi.Database.Tags.Add(REDEEMED_STR);
             var unredeemedTag = PlayniteApi.Database.Tags.Add(UNREDEEMED_STR);
             var unredeemableTag = PlayniteApi.Database.Tags.Add(UNREDEEMABLE_STR);
@@ -191,6 +204,7 @@ namespace HumbleKeys
                 var currentOrderIndex = 0;
                 foreach (var order in orders)
                 {
+                    if (order.drmfree_game_ids != null) drmFreeGameIds.UnionWith(order.drmfree_game_ids);
                     var tpkdGroupEnumerable = order.tpkd_dict.all_tpks
                         .Where(t => t != null
                                     && Settings.keyTypeWhitelist.ContainsKey(t.key_type)
@@ -276,6 +290,21 @@ namespace HumbleKeys
                             }
 
                             var alreadyImported = PlayniteApi.Database.Games.FirstOrDefault(game => game.GameId == gameId && game.PluginId == Id);
+                            var nameKey = NormalizeName(tpkd.human_name);
+                            if (!IsDrmFree(tpkd) && legacyByName.TryGetValue(nameKey, out var legacyQueue) && legacyQueue.Count > 0)
+                            {
+                                var legacy = legacyQueue.Dequeue();
+                                adoptedNames.Add(nameKey);
+                                if (alreadyImported != null && alreadyImported.Id != legacy.Id)
+                                {
+                                    PlayniteApi.Database.Games.Remove(alreadyImported);
+                                    removedGames.Add(alreadyImported);
+                                    logger.Info($"Merged duplicate '{alreadyImported.Name}' into the entry imported {legacy.Added:yyyy-MM-dd}");
+                                }
+                                legacy.GameId = gameId;
+                                PlayniteApi.Database.Games.Update(legacy);
+                                alreadyImported = legacy;
+                            }
 
                             if (alreadyImported == null)
                             {
@@ -371,6 +400,30 @@ namespace HumbleKeys
                     if (importProgress == null) continue;
                     
                     importProgress.ProgressValue = ((float)currentOrderIndex / orderKeys.Count) * 100;
+                }
+
+                if (!Settings.ImportDrmFreeGames && drmFreeGameIds.Count > 0)
+                {
+                    foreach (var game in PlayniteApi.Database.Games.Where(g => g.PluginId == Id && drmFreeGameIds.Contains(g.GameId)).ToList())
+                    {
+                        if (PlayniteApi.Database.Games.Remove(game)) removedGames.Add(game);
+                    }
+                }
+
+                if (!importCancelToken.IsCancellationRequested)
+                {
+                    // Old entries that matched nothing on the new site: Humble no longer lists that order.
+                    var notOnSiteTag = PlayniteApi.Database.Tags.Add(NOT_ON_NEW_SITE_STR);
+                    foreach (var pair in legacyByName.Where(p => !adoptedNames.Contains(p.Key)))
+                    {
+                        foreach (var game in pair.Value)
+                        {
+                            EnsureTagList(game);
+                            if (game.TagIds.Contains(notOnSiteTag.Id)) continue;
+                            game.TagIds.Add(notOnSiteTag.Id);
+                            PlayniteApi.Database.Games.Update(game);
+                        }
+                    }
                 }
 
                 if (importProgress == null) return;
@@ -673,6 +726,12 @@ namespace HumbleKeys
         #region === Helper Methods ============
         private static string GetGameId(Order.TpkdDict.Tpk tpk) => $"{tpk.machine_name}_{tpk.gamekey}";
         private static Link MakeLink(string gameKey) => new Link("Humble Purchase URL", string.Format(humblePurchaseUrlMask, gameKey) );
+        private static string NormalizeName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return string.Empty;
+            var n = System.Net.WebUtility.HtmlDecode(name).ToLowerInvariant().Replace("&", "and");
+            return Regex.Replace(n, "[^a-z0-9]", "");
+        }
         private static bool IsDrmFree(Order.TpkdDict.Tpk t) => t?.key_type == HumbleLibraryParser.DrmFreeKeyType;
         private static bool IsKeyNull(Order.TpkdDict.Tpk t) => t?.redeemed_key_val == null;
         private static bool IsKeyPresent(Order.TpkdDict.Tpk t) => !IsKeyNull(t);

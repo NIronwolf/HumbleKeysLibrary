@@ -79,6 +79,9 @@ namespace HumbleKeys.Models
         public List<SubProduct> subproducts;
         public TpkdDict tpkd_dict;
         public List<string> path_ids;
+        // GameIds of DRM-free downloads in this order, filled even when DRM-free import is off,
+        // so games imported earlier can be removed after the setting is turned off.
+        public List<string> drmfree_game_ids = new List<string>();
         // v3 seems to mean how many of the bundle has been selected
         // v2 seems to mean number of games available to be redeemed
         public int total_choices;

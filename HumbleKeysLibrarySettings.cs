@@ -73,6 +73,9 @@ namespace HumbleKeys
             ["steam"] = new KeyInfo { Name = "Steam", SourceName = "Steam" },
             ["epic"] = new KeyInfo { Name = "Epic", SourceName = "Epic" },
             ["blizzard_keyless"] = new KeyInfo { Name = "Battle.net", SourceName = "Battle.net" },
+            ["blizzard"] = new KeyInfo { Name = "Battle.net", SourceName = "Battle.net" },
+            ["epic_keyless"] = new KeyInfo { Name = "Epic keyless", SourceName = "Epic" },
+            ["uplay"] = new KeyInfo { Name = "Ubisoft", SourceName = "Ubisoft Connect" },
             [HumbleKeys.Services.HumbleLibraryParser.DrmFreeKeyType] = new KeyInfo { Name = "DRM-free", SourceName = "Humble" },
         };
 

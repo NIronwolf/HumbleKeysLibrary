@@ -68,6 +68,8 @@ namespace HumbleKeys.Models
                 public bool is_virtual = false;
                 public string redeem_by;
                 public List<string> platforms;
+                // The key was given away as a gift (new site's giftStatus "gifted").
+                public bool is_gifted;
             }
 
             public List<Tpk> all_tpks;

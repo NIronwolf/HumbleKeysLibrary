@@ -28,7 +28,8 @@ namespace HumbleKeys
         private const string REDEEMED_STR = "Key: Redeemed";
         private const string UNREDEEMED_STR = "Key: Unredeemed";
         private const string UNREDEEMABLE_STR = "Key: Unredeemable";
-        private static readonly string[] PAST_TAGS = { REDEEMED_STR, UNREDEEMED_STR, UNREDEEMABLE_STR, "Redeemed", "Unredeemed", "Unredeemable"};
+        private const string GIFTED_STR = "Key: Gifted";
+        private static readonly string[] PAST_TAGS = { REDEEMED_STR, UNREDEEMED_STR, UNREDEEMABLE_STR, GIFTED_STR, "Redeemed", "Unredeemed", "Unredeemable"};
         private const string HUMBLE_KEYS_SRC_NAME = "Humble Keys";
         private const string NOT_ON_NEW_SITE_STR = "Humble: not on new site";
         private static readonly Regex NewGameIdRegex = new Regex("^[0-9a-f-]{36}_[0-9a-f-]{36}$", RegexOptions.Compiled);
@@ -107,13 +108,9 @@ namespace HumbleKeys
 
             try
             {
-                var orderKeys = HumbleApi.GetLibraryKeys();
                 importCancelToken = args.CancelToken;
-                var orders = ScrapeOrders(orderKeys, args.CancelToken);
-                //var orderDictionary = orders.ToDictionary(order => order.gamekey, order => order);
-                //var selectedTpkds = SelectTpkds(orderDictionary);
-                //logger.Trace("ImportGames: Selected Tpkds Count = " + selectedTpkds.Count());
-                ProcessOrders(orders, orderKeys, ref importedGames, ref removedGames);
+                var orders = HumbleApi.GetLibraryOrders(Settings.ImportChoiceKeys, Settings.ImportDrmFreeGames, args.CancelToken);
+                ProcessOrders(orders, ref importedGames, ref removedGames);
             }
             catch (Exception e)
             {
@@ -156,22 +153,22 @@ namespace HumbleKeys
             yield return importProgress;
         }
 
-        private IEnumerable<Order> ScrapeOrders(List<string> orderKeys, CancellationToken cancellationToken = default)
-        {
-            logger.Trace($"ScrapeOrders: Keys Count = {orderKeys.Count}" );
-            return HumbleApi.GetOrders(orderKeys, Settings.ImportChoiceKeys, Settings.ImportDrmFreeGames, cancellationToken);
-        }
-
         /// <summary>
         /// Adds all keys from @tpkds
         /// an Order may be a single purchase, a bundle purchase or a monthly subscription
         /// </summary>
         /// <param name="orders"></param>
-        /// <param name="orderKeys"></param>
         /// <param name="importedGames">List of Games added from orders</param>
         /// <param name="removedGames">List of Games removed from orders due to settings</param>
-        private void ProcessOrders(IEnumerable<Order> orders, List<string> orderKeys, ref List<Game> importedGames, ref List<Game> removedGames)
+        private void ProcessOrders(List<Order> orders, ref List<Game> importedGames, ref List<Game> removedGames)
         {
+            // Games imported from the new site by an earlier build used "{key id}_{library page id}"; the key id
+            // is stable, so those entries move to "{key id}_{product id}" instead of coming in twice.
+            var newByKeyId = PlayniteApi.Database.Games
+                .Where(g => g.PluginId == Id && g.GameId != null && NewGameIdRegex.IsMatch(g.GameId))
+                .GroupBy(g => g.GameId.Substring(0, 36))
+                .ToDictionary(g => g.Key, g => g.First());
+            var notOnSiteTag = PlayniteApi.Database.Tags.Add(NOT_ON_NEW_SITE_STR);
             // Games this plugin imported from the old Humble API (GameId "{machine_name}_{gamekey}"), by name, oldest first.
             // A key from the new site with the same name takes over the old entry, so play data and edits survive.
             var legacyByName = PlayniteApi.Database.Games
@@ -290,6 +287,13 @@ namespace HumbleKeys
                             }
 
                             var alreadyImported = PlayniteApi.Database.Games.FirstOrDefault(game => game.GameId == gameId && game.PluginId == Id);
+                            if (alreadyImported == null && !IsDrmFree(tpkd) && tpkd.machine_name != null &&
+                                newByKeyId.TryGetValue(tpkd.machine_name, out var earlier) && earlier.GameId != gameId)
+                            {
+                                earlier.GameId = gameId;
+                                PlayniteApi.Database.Games.Update(earlier);
+                                alreadyImported = earlier;
+                            }
                             var nameKey = NormalizeName(tpkd.human_name);
                             if (!IsDrmFree(tpkd) && legacyByName.TryGetValue(nameKey, out var legacyQueue) && legacyQueue.Count > 0)
                             {
@@ -302,9 +306,13 @@ namespace HumbleKeys
                                     logger.Info($"Merged duplicate '{alreadyImported.Name}' into the entry imported {legacy.Added:yyyy-MM-dd}");
                                 }
                                 legacy.GameId = gameId;
+                                if (legacy.TagIds != null) legacy.TagIds.Remove(notOnSiteTag.Id);
                                 PlayniteApi.Database.Games.Update(legacy);
                                 alreadyImported = legacy;
                             }
+
+                            // A gifted key isn't yours any more: update an entry that already exists, never add one.
+                            if (tpkd.is_gifted && alreadyImported == null) continue;
 
                             if (alreadyImported == null)
                             {
@@ -399,7 +407,7 @@ namespace HumbleKeys
                     currentOrderIndex++;
                     if (importProgress == null) continue;
                     
-                    importProgress.ProgressValue = ((float)currentOrderIndex / orderKeys.Count) * 100;
+                    importProgress.ProgressValue = ((float)currentOrderIndex / Math.Max(1, orders.Count)) * 100;
                 }
 
                 if (!Settings.ImportDrmFreeGames && drmFreeGameIds.Count > 0)
@@ -413,7 +421,6 @@ namespace HumbleKeys
                 if (!importCancelToken.IsCancellationRequested)
                 {
                     // Old entries that matched nothing on the new site: Humble no longer lists that order.
-                    var notOnSiteTag = PlayniteApi.Database.Tags.Add(NOT_ON_NEW_SITE_STR);
                     foreach (var pair in legacyByName.Where(p => !adoptedNames.Contains(p.Key)))
                     {
                         foreach (var game in pair.Value)
@@ -737,6 +744,7 @@ namespace HumbleKeys
         private static bool IsKeyPresent(Order.TpkdDict.Tpk t) => !IsKeyNull(t);
         private static string GetOrderRedemptionTagState(Order.TpkdDict.Tpk t)
         {
+            if (t.is_gifted) return GIFTED_STR;
             if (t.is_expired) return UNREDEEMABLE_STR;
             return IsKeyPresent(t) ? REDEEMED_STR : UNREDEEMED_STR;
         }

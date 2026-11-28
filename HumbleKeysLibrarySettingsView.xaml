@@ -76,6 +76,10 @@
 						Content="Import Choice Games"
 						Name="ImportChoiceKeys"
 						ToolTip="When checked, Humble Keys Library will import Humble Choice games for months that the User is subscribed for." Unchecked="ImportChoiceKeys_OnUnchecked"/>
+            <CheckBox Margin="0,10,0,0"
+						IsChecked="{Binding ImportDrmFreeGames}"
+						Content="Import DRM-free games"
+						ToolTip="When checked, DRM-free downloads that have a Windows, Mac or Linux build are imported too (source: Humble). Turn off Playnite's own Humble plugin to avoid duplicates."/>
             <Grid Margin="0 10 0 0" Width="Auto">
 				<Grid.ColumnDefinitions>
 					<ColumnDefinition Width="Auto"></ColumnDefinition>

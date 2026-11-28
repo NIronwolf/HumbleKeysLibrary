@@ -1,4 +1,4 @@
-﻿using Playnite.SDK;
+using Playnite.SDK;
 using HumbleKeys.Extensions;
 using System;
 using System.Collections.Generic;
@@ -49,6 +49,7 @@ namespace HumbleKeys
         public int RedemptionStore { get; set; } = (int)RedemptionStoreType.Source;
         public bool AddLinks { get; set; } = true;
         public bool ImportChoiceKeys { get; set; } = false;
+        public bool ImportDrmFreeGames { get; set; } = false;
         public int TagWithBundleName { get; set; } = (int)TagMethodology.None;
         public int UnredeemableKeyHandling { get; set; } = (int)UnredeemableMethodology.Tag;
         public bool CacheEnabled { get; set; } = false;
@@ -70,6 +71,9 @@ namespace HumbleKeys
             ["origin"] = new KeyInfo { Name = "EA", SourceName = "EA app" },
             ["origin_keyless"] = new KeyInfo { Name = "EA keyless", SourceName = "EA app" },
             ["steam"] = new KeyInfo { Name = "Steam", SourceName = "Steam" },
+            ["epic"] = new KeyInfo { Name = "Epic", SourceName = "Epic" },
+            ["blizzard_keyless"] = new KeyInfo { Name = "Battle.net", SourceName = "Battle.net" },
+            [HumbleKeys.Services.HumbleLibraryParser.DrmFreeKeyType] = new KeyInfo { Name = "DRM-free", SourceName = "Humble" },
         };
 
         [DontSerialize]
@@ -173,7 +177,7 @@ namespace HumbleKeys
         {
             try
             {
-                using (var view = plugin.PlayniteApi.WebViews.CreateView(490, 670))
+                using (var view = plugin.PlayniteApi.WebViews.CreateView(640, 820))
                 {
                     var api = new HumbleKeysAccountClient(view);
                     api.Login();

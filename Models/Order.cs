@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 
 
 namespace HumbleKeys.Models
@@ -66,6 +66,8 @@ namespace HumbleKeys.Models
                 public bool is_expired;
                 public Newtonsoft.Json.Linq.JToken redeemed_key_val;
                 public bool is_virtual = false;
+                public string redeem_by;
+                public List<string> platforms;
             }
 
             public List<Tpk> all_tpks;

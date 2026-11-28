@@ -23,7 +23,7 @@ namespace HumbleKeys
         #region === Constants ================
         private static readonly ILogger logger = LogManager.GetLogger();
         private const string dbImportMessageId = "humblekeyslibImportError";
-        private const string humblePurchaseUrlMask = @"https://www.humblebundle.com/downloads?key={0}";
+        private const string humblePurchaseUrlMask = @"https://www.humblebundle.com/home/library/{0}";
         private const string REDEEMED_STR = "Key: Redeemed";
         private const string UNREDEEMED_STR = "Key: Unredeemed";
         private const string UNREDEEMABLE_STR = "Key: Unredeemable";
@@ -79,7 +79,7 @@ namespace HumbleKeys
 
         private void OnSettingsOnPropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            humbleApi.Dispose();
+            humbleApi?.Dispose();
             humbleApi = null;
         }
 
@@ -132,7 +132,7 @@ namespace HumbleKeys
             }
 
             logger.Trace($"ImportGames: Imported {importedGames.Count} games, Removed {removedGames.Count} games");
-            humbleApi.Dispose();
+            humbleApi?.Dispose();
             humbleApi = null;
             return importedGames;
         }
@@ -154,7 +154,7 @@ namespace HumbleKeys
         private IEnumerable<Order> ScrapeOrders(List<string> orderKeys, CancellationToken cancellationToken = default)
         {
             logger.Trace($"ScrapeOrders: Keys Count = {orderKeys.Count}" );
-            return HumbleApi.GetOrders(orderKeys, Settings.ImportChoiceKeys, cancellationToken);
+            return HumbleApi.GetOrders(orderKeys, Settings.ImportChoiceKeys, Settings.ImportDrmFreeGames, cancellationToken);
         }
 
         /// <summary>
@@ -467,7 +467,7 @@ namespace HumbleKeys
                 gameInfo.Source = new MetadataNameProperty(HUMBLE_KEYS_SRC_NAME);
             }
 
-            if (Settings.AddKeyStatus)
+            if (Settings.AddKeyStatus && !IsDrmFree(tpkd))
             {
                 // add tag reflecting redemption status
                 gameInfo.Tags = new HashSet<MetadataProperty> { new MetadataNameProperty(GetOrderRedemptionTagState(tpkd)) };
@@ -525,7 +525,7 @@ namespace HumbleKeys
                 }
             }
 
-            if (!Settings.AddKeyStatus) return recordChanged;
+            if (!Settings.AddKeyStatus || IsDrmFree(tpkd)) return recordChanged;
 
             // process tags on existingGame only if there was a change in tag status
             var existingRedemptionTagIds = existingGame.Tags?.Where(t => PAST_TAGS.Contains(t.Name)).ToList().Select(tag => tag.Id)??Enumerable.Empty<Guid>();
@@ -574,8 +574,8 @@ namespace HumbleKeys
             }
             else
             {
-                // Add default "PC (Windows)" for all other keys
-                if (Settings.AddPlatformWindows)
+                // Add default "PC (Windows)" for all other keys (DRM-free items only when they have a Windows build)
+                if (Settings.AddPlatformWindows && (!IsDrmFree(tpkd) || (tpkd.platforms?.Contains("windows") ?? false)))
                 {
                     if (game.Platforms?.FirstOrDefault(platform => platform.SpecificationId == PC_WINDOWS) == null)
                     {
@@ -673,6 +673,7 @@ namespace HumbleKeys
         #region === Helper Methods ============
         private static string GetGameId(Order.TpkdDict.Tpk tpk) => $"{tpk.machine_name}_{tpk.gamekey}";
         private static Link MakeLink(string gameKey) => new Link("Humble Purchase URL", string.Format(humblePurchaseUrlMask, gameKey) );
+        private static bool IsDrmFree(Order.TpkdDict.Tpk t) => t?.key_type == HumbleLibraryParser.DrmFreeKeyType;
         private static bool IsKeyNull(Order.TpkdDict.Tpk t) => t?.redeemed_key_val == null;
         private static bool IsKeyPresent(Order.TpkdDict.Tpk t) => !IsKeyNull(t);
         private static string GetOrderRedemptionTagState(Order.TpkdDict.Tpk t)

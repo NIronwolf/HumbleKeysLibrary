@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>HumbleKeys</RootNamespace>
+    <AssemblyName>HumbleKeysLibrary</AssemblyName>
+    <LangVersion>7.3</LangVersion>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <SrcDir>..\..\</SrcDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(SrcDir)**\*.cs" Exclude="$(SrcDir)HumbleKeysLibraryTest\**;$(SrcDir)tools\**;$(SrcDir)obj\**;$(SrcDir)bin\**" />
+    <Page Include="$(SrcDir)HumbleKeysLibrarySettingsView.xaml" Link="HumbleKeysLibrarySettingsView.xaml" />
+    <Page Include="$(SrcDir)Localization\en-US.xaml" Link="Localization\en-US.xaml" />
+    <None Include="$(SrcDir)extension.yaml" Link="extension.yaml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(SrcDir)icon.png" Link="icon.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="10.0.3" ExcludeAssets="runtime" />
+    <PackageReference Include="PlayniteSDK" Version="6.16.0" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+</Project>

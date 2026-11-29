@@ -7,4 +7,4 @@ cd tools/sdk-build
 dotnet build -c Release
 ```
 
-Output: `bin/Release/net462/`. Copy it into `%APPDATA%\Playnitextensions\<plugin folder>\` while Playnite is closed.
+Output: `bin/Release/net462/`. Copy it into the plugin's folder under `%APPDATA%\Playnite\Extensions\` while Playnite is closed.

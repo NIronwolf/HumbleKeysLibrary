@@ -321,6 +321,24 @@ namespace HumbleKeys
 
                             // A gifted key isn't yours any more: update an entry that already exists, never add one.
                             if (tpkd.is_gifted && alreadyImported == null) continue;
+                            // An existing entry for a key that was gifted follows "Gifted key handling": Tag (default)
+                            // keeps it with the "Key: Gifted" tag, Hide also hides it, Delete removes it.
+                            if (tpkd.is_gifted)
+                            {
+                                var giftedMethod = (GiftedKeyMethodology)Settings.GiftedKeyHandling;
+                                if (giftedMethod == GiftedKeyMethodology.Delete)
+                                {
+                                    if (PlayniteApi.Database.Games.Remove(alreadyImported))
+                                    {
+                                        removedGames.Add(alreadyImported);
+                                    }
+                                    continue;
+                                }
+                                if (giftedMethod == GiftedKeyMethodology.Hide && HideGame(alreadyImported))
+                                {
+                                    PlayniteApi.Database.Games.Update(alreadyImported);
+                                }
+                            }
 
                             // Keys past their redemption deadline follow "Unredeemable key handling" on every import,
                             // not only when their tags change: Delete keeps them out of the library, Hide hides them.
